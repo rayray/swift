@@ -9480,7 +9480,11 @@ applySolutionToInitialization(SyntacticElementTarget target, Expr *initializer,
     if (isa<ParamDecl>(wrappedVar))
       return resultTarget;
 
-    wrappedVar->getParentPatternBinding()->setInitializerSubsumed(0);
+    auto *binding = wrappedVar->getParentPatternBinding();
+    auto index = binding->getPatternEntryIndexForVarDecl(wrappedVar);
+    binding->setInitializerSubsumed(index);
+    if (target.isDeferredPropertyWrapperInitialization())
+      binding->setDeferredPropertyWrapperInit(index);
   }
 
   // Coerce the pattern to the type of the initializer.

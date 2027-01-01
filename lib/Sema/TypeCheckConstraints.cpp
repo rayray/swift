@@ -306,17 +306,19 @@ TypeChecker::typeCheckTarget(SyntacticElementTarget &target,
   auto allowFreeTypeVariables = FreeTypeVariableBinding::Disallow;
 
   // Attempt to solve the constraint system.
-  auto viable = cs.solve(target, allowFreeTypeVariables);
+  std::unique_ptr<ConstraintSystem> deferredWrapperSystem;
+  auto viable = cs.solve(target, allowFreeTypeVariables, &deferredWrapperSystem);
   if (!viable)
     return errorResult();
 
   // Apply this solution to the constraint system.
   // FIXME: This shouldn't be necessary.
   auto &solution = (*viable)[0];
-  cs.replaySolution(solution);
+  auto &solvedSystem = solution.getConstraintSystem();
+  solvedSystem.replaySolution(solution);
 
   // Apply the solution to the expression.
-  auto resultTarget = cs.applySolution(solution, target);
+  auto resultTarget = solvedSystem.applySolution(solution, target);
   if (!resultTarget) {
     // Failure already diagnosed, above, as part of applying the solution.
     return errorResult();
@@ -324,7 +326,7 @@ TypeChecker::typeCheckTarget(SyntacticElementTarget &target,
 
   // Unless the client has disabled them, perform syntactic checks on the
   // expression now.
-  if (!cs.shouldSuppressDiagnostics()) {
+  if (!solvedSystem.shouldSuppressDiagnostics()) {
     bool isExprStmt = options.contains(TypeCheckExprFlags::IsExprStmt);
     performSyntacticDiagnosticsForTarget(*resultTarget, isExprStmt);
   }

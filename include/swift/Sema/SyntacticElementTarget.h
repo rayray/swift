@@ -79,6 +79,7 @@ private:
         /// Whether this property wrapper has an initial wrapped value specified
         /// via \c = .
         bool hasInitialWrappedValue;
+        bool isDeferred;
       } propertyWrapper;
 
       /// Whether to bind the variables encountered within the pattern to
@@ -490,6 +491,15 @@ public:
   bool propertyWrapperHasInitialWrappedValue() const {
     return (kind == Kind::expression &&
             expression.propertyWrapper.hasInitialWrappedValue);
+  }
+
+  /// Form a deferred wrapper initializer from a pre-checked attribute-only
+  /// call, after ordinary constraint solving found no solution.
+  std::optional<SyntacticElementTarget>
+  withDeferredPropertyWrapperInitialization() const;
+
+  bool isDeferredPropertyWrapperInitialization() const {
+    return isForInitialization() && expression.propertyWrapper.isDeferred;
   }
 
   /// Retrieve the wrapped variable when initializing a pattern with a

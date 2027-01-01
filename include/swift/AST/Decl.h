@@ -2462,7 +2462,9 @@ public:
 /// the initializer can be null if there is none.
 class PatternBindingEntry {
   enum class Flags {
-    // 1 << 0 is available
+    /// The checked initializer requires a wrapped value from an initializer
+    /// of the enclosing type.
+    DeferredPropertyWrapperInit = 1 << 0,
     Removed = 1 << 1,
     /// Whether the contents of this initializer were subsumed by
     /// some other initialization, e.g., a lazy property's initializer
@@ -2564,6 +2566,15 @@ private:
   /// \param onlyExplicit Only consider explicit initializations (rather
   /// than implicitly-generated ones).
   bool isInitialized(bool onlyExplicit = false) const;
+
+  bool hasDeferredPropertyWrapperInit() const {
+    return PatternAndFlags.getInt().contains(Flags::DeferredPropertyWrapperInit);
+  }
+
+  void setDeferredPropertyWrapperInit() {
+    PatternAndFlags.setInt(PatternAndFlags.getInt() |
+                           Flags::DeferredPropertyWrapperInit);
+  }
 
   Expr *getInit() const {
     if (PatternAndFlags.getInt().contains(Flags::Removed) ||
@@ -2842,6 +2853,14 @@ public:
   /// Whether the given pattern entry is initialized.
   bool isInitialized(unsigned i) const {
     return getPatternList()[i].isInitialized();
+  }
+
+  bool hasDeferredPropertyWrapperInit(unsigned i) const {
+    return getPatternList()[i].hasDeferredPropertyWrapperInit();
+  }
+
+  void setDeferredPropertyWrapperInit(unsigned i) {
+    getMutablePatternList()[i].setDeferredPropertyWrapperInit();
   }
 
   Expr *getInit(unsigned i) const {

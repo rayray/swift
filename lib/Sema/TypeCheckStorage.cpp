@@ -3792,12 +3792,24 @@ PropertyWrapperInitializerInfoRequest::evaluate(Evaluator &evaluator,
     }
 
     if ((initializer = parentPBD->getInit(patternNumber))) {
-      assert(parentPBD->isInitializerChecked(0) &&
+      assert(parentPBD->isInitializerChecked(patternNumber) &&
              "Initializer should to be type-checked");
 
-      pbd->setInit(0, initializer);
-      pbd->setInitializerChecked(0);
       wrappedValue = findWrappedValuePlaceholder(initializer);
+      if (parentPBD->hasDeferredPropertyWrapperInit(patternNumber)) {
+        assert(wrappedValue && !wrappedValue->getOriginalWrappedValue());
+        // The initializer is a template for the backing initialization
+        // function and cannot initialize the stored property on its own.
+        auto *initContext = parentPBD->getInitContext(patternNumber);
+        if (initContext)
+          TypeChecker::contextualizeExpr(initializer, initContext);
+        checkPropertyWrapperActorIsolation(var, initializer);
+        if (initContext)
+          TypeChecker::checkInitializerEffects(initContext, initializer);
+      } else {
+        pbd->setInit(0, initializer);
+        pbd->setInitializerChecked(0);
+      }
     } else {
       if (!parentPBD->isInitialized(patternNumber) && wrapperInfo.defaultInit) {
         // FIXME: Record this expression somewhere so that DI can perform the

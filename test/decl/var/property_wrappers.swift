@@ -26,6 +26,28 @@ struct WrapperWithInitialValue<T> {
 }
 
 @propertyWrapper
+struct WrapperWithArgument<T> {
+  var wrappedValue: T
+  var argument: String
+
+  init(wrappedValue: T, argument: String) { // expected-note{{'init(wrappedValue:argument:)' declared here}}
+    self.wrappedValue = wrappedValue
+    self.argument = argument
+  }
+}
+
+@propertyWrapper
+struct WrapperWithKeyPathArgument<Root, Value> {
+  var wrappedValue: Value
+  var keyPath: KeyPath<Root, Value>
+
+  init(wrappedValue: Value, _ keyPath: KeyPath<Root, Value>) {
+    self.wrappedValue = wrappedValue
+    self.keyPath = keyPath
+  }
+}
+
+@propertyWrapper
 struct WrapperWithDefaultInit<T> {
   private var stored: T?
 
@@ -680,6 +702,93 @@ func testMemberwiseInits() {
   let _: Int = MemberwiseInits<Double>.init
 
   _ = MemberwiseInits(x: Wrapper(stored: true), y: 17)
+}
+
+struct MemberwiseInitWithWrapperArgument { // expected-note{{'init(x:)' declared here}}
+  @WrapperWithArgument(argument: "hello")
+  var x: Int
+}
+
+struct MemberwiseInitWithWrapperKeyPathArgument {
+  @WrapperWithKeyPathArgument(\MemberwiseInitWithWrapperKeyPathArgument.x)
+  var x: Int
+}
+
+func testMemberwiseInitWithWrapperArgument() {
+  _ = MemberwiseInitWithWrapperArgument(x: 5)
+  _ = MemberwiseInitWithWrapperArgument() // expected-error{{missing argument for parameter 'x' in call}}
+}
+
+func testMemberwiseInitWithWrapperKeyPathArgument() {
+  _ = MemberwiseInitWithWrapperKeyPathArgument(x: 5)
+}
+
+struct DeferredWrapperWithoutType {
+  @WrapperWithArgument(argument: "hello") var x // expected-error{{missing argument for parameter 'wrappedValue' in call}}
+}
+
+@propertyWrapper
+struct WrapperWithGenericInit {
+  var wrappedValue: Int
+
+  init<C: Collection>(wrappedValue: Int, argument: C) where C.Element == Int {
+    self.wrappedValue = wrappedValue
+  }
+}
+
+struct MemberwiseInitWithGenericWrapperInit {
+  @WrapperWithGenericInit(argument: [1, 2]) var x: Int
+}
+
+func testMemberwiseInitWithGenericWrapperInit() {
+  _ = MemberwiseInitWithGenericWrapperInit(x: 5)
+}
+
+@propertyWrapper
+struct WrapperWithFailableConfiguredInit {
+  var wrappedValue: Int
+
+  init!(wrappedValue: Int, argument: String) { // expected-note{{'init(wrappedValue:argument:)' declared here}}
+    return nil
+  }
+}
+
+struct DeferredWrapperWithFailableInit {
+  @WrapperWithFailableConfiguredInit(argument: "hello") var x: Int // expected-error{{missing argument for parameter 'wrappedValue' in call}}
+}
+
+@propertyWrapper
+struct WrapperWithAttributeOnlyOverload {
+  var wrappedValue: Int
+
+  init(wrappedValue: Int, argument: String) {
+    self.wrappedValue = wrappedValue
+  }
+
+  init(wrappedValue: Int, argument: Int) {
+    self.wrappedValue = wrappedValue
+  }
+}
+
+extension WrapperWithAttributeOnlyOverload {
+  init(argument: String) {
+    self.wrappedValue = argument.count
+  }
+}
+
+struct MemberwiseInitWithAttributeOnlyOverload {
+  @WrapperWithAttributeOnlyOverload(argument: "hello") var x: Int
+}
+
+struct MemberwiseInitWithInapplicableAttributeOnlyOverload {
+  @WrapperWithAttributeOnlyOverload(argument: 42) var x: Int
+}
+
+func testMemberwiseInitWithAttributeOnlyOverload() {
+  _ = MemberwiseInitWithAttributeOnlyOverload()
+  _ = MemberwiseInitWithAttributeOnlyOverload(
+    x: WrapperWithAttributeOnlyOverload(argument: "override"))
+  _ = MemberwiseInitWithInapplicableAttributeOnlyOverload(x: 5)
 }
 
 struct DefaultedMemberwiseInits {

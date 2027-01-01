@@ -814,7 +814,8 @@ bool constraints::debugConstraintSolverForTarget(
 
 std::optional<std::vector<Solution>>
 ConstraintSystem::solve(SyntacticElementTarget &target,
-                        FreeTypeVariableBinding allowFreeTypeVariables) {
+                        FreeTypeVariableBinding allowFreeTypeVariables,
+                        std::unique_ptr<ConstraintSystem> *deferredWrapperSystem) {
   llvm::SaveAndRestore<ConstraintSystemOptions> debugForExpr(Options);
   if (debugConstraintSolverForTarget(getASTContext(), target)) {
     Options |= ConstraintSystemFlags::DebugConstraints;
@@ -859,12 +860,62 @@ ConstraintSystem::solve(SyntacticElementTarget &target,
     }
   };
 
+  auto hasFatalFix = [](const Solution &solution) {
+    return llvm::any_of(solution.Fixes,
+                        [](const auto *fix) { return fix->isFatal(); });
+  };
+
+  auto solveWithDeferredWrapperFallback = [&]() -> SolutionResult {
+    auto ordinary = solveImpl(target, allowFreeTypeVariables);
+    if (!deferredWrapperSystem)
+      return ordinary;
+
+    // Constraint generation can record fixes before the first solver pass.
+    // A direct initializer that requires such a fix can still be deferred.
+    bool shouldTryDeferred = ordinary.getKind() == SolutionResult::UndiagnosedError ||
+        (ordinary.getKind() == SolutionResult::Success &&
+         hasFatalFix(ordinary.getSolution())) ||
+        (ordinary.getKind() == SolutionResult::Ambiguous &&
+         llvm::all_of(ordinary.getAmbiguousSolutions(), hasFatalFix));
+    if (!shouldTryDeferred)
+      return ordinary;
+
+    auto deferred = target.withDeferredPropertyWrapperInitialization();
+    if (!deferred)
+      return ordinary;
+
+    auto fallback = std::make_unique<ConstraintSystem>(
+        DC, Options, diagnosticTransaction);
+    fallback->setContextualInfo(deferred->getAsExpr(),
+                                deferred->getExprContextualTypeInfo());
+    auto result = fallback->solveImpl(*deferred, allowFreeTypeVariables);
+    ConstructorDecl *initializer = nullptr;
+    if (result.getKind() == SolutionResult::Success &&
+        result.getSolution().isValidSolution()) {
+      auto &solution = result.getSolution();
+      auto *locator = fallback->getConstraintLocator(deferred->getAsExpr());
+      if (auto overload = solution.getCalleeOverloadChoiceIfAvailable(locator))
+        initializer =
+            dyn_cast_or_null<ConstructorDecl>(overload->choice.getDeclOrNull());
+    }
+    if (!initializer || initializer->isFailable()) {
+      // Diagnose the original call if neither form works.
+      result.markAsDiagnosed();
+      return ordinary;
+    }
+
+    ordinary.markAsDiagnosed();
+    target = *deferred;
+    *deferredWrapperSystem = std::move(fallback);
+    return result;
+  };
+
   // Take up to two attempts at solving the system. The first attempts to
   // solve a system that is expected to be well-formed, the second kicks in
   // when there is an error and attempts to salvage an ill-formed program.
   for (unsigned stage = 0; stage != 2; ++stage) {
     auto solution = (stage == 0)
-        ? solveImpl(target, allowFreeTypeVariables)
+        ? solveWithDeferredWrapperFallback()
         : salvage();
 
     switch (solution.getKind()) {

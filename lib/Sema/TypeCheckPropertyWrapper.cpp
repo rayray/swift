@@ -645,11 +645,12 @@ PropertyWrapperBackingPropertyTypeRequest::evaluate(
   if (!rawType || rawType->hasError())
     return Type();
 
-  // If there's an initializer of some sort, checking it will determine the
-  // property wrapper type.
+  // The initializer determines the property wrapper type, even if the
+  // wrapped value is supplied later.
   auto binding = var->getParentPatternBinding();
   unsigned index = binding ? binding->getPatternEntryIndexForVarDecl(var) : 0;
-  if (binding && binding->isInitialized(index)) {
+  if (binding && (binding->isInitialized(index) ||
+                  binding->hasDeferredPropertyWrapperInit(index))) {
     // FIXME(InterfaceTypeRequest): Remove this.
     (void)var->getInterfaceType();
     if (!binding->isInitializerChecked(index))

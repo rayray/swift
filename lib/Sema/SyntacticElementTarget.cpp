@@ -43,6 +43,7 @@ SyntacticElementTarget::SyntacticElementTarget(
   expression.propertyWrapper.wrappedVar = nullptr;
   expression.propertyWrapper.innermostWrappedValueInit = nullptr;
   expression.propertyWrapper.hasInitialWrappedValue = false;
+  expression.propertyWrapper.isDeferred = false;
   expression.bindPatternVarsOneWay = false;
   expression.initialization.patternBinding = nullptr;
   expression.initialization.patternBindingIndex = 0;
@@ -118,6 +119,58 @@ void SyntacticElementTarget::maybeApplyPropertyWrapper() {
   expression.expression = backingInitializer;
   expression.contextualInfo.typeLoc = {outermostWrapperAttr->getTypeRepr(),
                                        outermostWrapperAttr->getType()};
+}
+
+std::optional<SyntacticElementTarget>
+SyntacticElementTarget::withDeferredPropertyWrapperInitialization() const {
+  if (!isForInitialization() ||
+      expression.propertyWrapper.innermostWrappedValueInit)
+    return std::nullopt;
+
+  auto *var = getInitializationWrappedVar();
+  auto *call = dyn_cast_or_null<CallExpr>(getAsExpr());
+  // The enclosing type's initializer supplies the wrapped value.
+  if (!var || !call || !var->getDeclContext()->isTypeContext() ||
+      var->isStatic())
+    return std::nullopt;
+
+  auto attrs = var->getAttachedPropertyWrappers();
+  if (attrs.size() != 1 || !attrs.front()->hasArgs())
+    return std::nullopt;
+
+  auto &ctx = var->getASTContext();
+  auto *args = call->getArgs();
+  if (llvm::any_of(*args, [&](const Argument &arg) {
+        auto label = arg.getLabel();
+        return label == ctx.Id_wrappedValue || label == ctx.Id_initialValue;
+      }))
+    return std::nullopt;
+
+  // An unannotated property's type depends on solving this initializer.
+  if (!var->getTypeReprOrParentPatternTypeRepr())
+    return std::nullopt;
+  auto wrappedType = var->getTypeInContext();
+  if (!wrappedType || wrappedType->hasError() || wrappedType->hasPlaceholder())
+    return std::nullopt;
+
+  auto *placeholder = PropertyWrapperValuePlaceholderExpr::create(
+      ctx, var->getSourceRange(), wrappedType, /*wrappedValue=*/nullptr);
+
+  // Reuse the pre-checked callee and attribute arguments from the direct
+  // initializer call. Only the wrapped-value argument is new.
+  SmallVector<Argument, 4> newArgs;
+  newArgs.emplace_back(placeholder->getStartLoc(), ctx.Id_wrappedValue,
+                       placeholder);
+  newArgs.append(args->begin(), args->end());
+  auto *newArgList = ArgumentList::createImplicit(
+      ctx, args->getStartLoc(), newArgs, args->getEndLoc());
+  auto *initializer = CallExpr::createImplicit(ctx, call->getFn(), newArgList);
+
+  auto target = *this;
+  target.setExpr(initializer);
+  target.expression.propertyWrapper.innermostWrappedValueInit = initializer;
+  target.expression.propertyWrapper.isDeferred = true;
+  return target;
 }
 
 SyntacticElementTarget

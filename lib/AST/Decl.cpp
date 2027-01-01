@@ -3110,6 +3110,9 @@ void PatternBindingEntry::setOriginalInit(Expr *E) {
 }
 
 bool PatternBindingEntry::isInitialized(bool onlyExplicit) const {
+  if (hasDeferredPropertyWrapperInit())
+    return false;
+
   // Directly initialized.
   if (getInit() && (!onlyExplicit || getEqualLoc().isValid()))
     return true;
@@ -3548,7 +3551,10 @@ bool PatternBindingDecl::isDefaultInitializableViaPropertyWrapper(unsigned i) co
 }
 
 bool PatternBindingDecl::isDefaultInitializable(unsigned i) const {
-  const auto entry = getPatternList()[i];
+  const auto &entry = getPatternList()[i];
+
+  if (entry.hasDeferredPropertyWrapperInit())
+    return false;
 
   // If it has an initializer expression, this is trivially true.
   if (entry.isInitialized())
@@ -9961,13 +9967,15 @@ bool VarDecl::isPropertyMemberwiseInitializedWithWrappedType() const {
 
   // If there was an initializer on the original property, initialize
   // via the initial value.
-  if (PBD->getEqualLoc(0).isValid())
+  auto index = PBD->getPatternEntryIndexForVarDecl(this);
+  if (PBD->getEqualLoc(index).isValid())
     return true;
 
-  // If there was an initializer on the outermost wrapper, initialize
-  // via the full wrapper.
+  // The type-checked initializer tells us whether the attribute arguments
+  // initialized the full wrapper or required a deferred wrapped value.
   if (customAttrs[0]->hasArgs())
-    return false;
+    return getPropertyWrapperBackingPropertyType() &&
+           PBD->hasDeferredPropertyWrapperInit(index);
 
   // Default initialization does not use a value.
   if (getAttachedPropertyWrapperTypeInfo(0).defaultInit)

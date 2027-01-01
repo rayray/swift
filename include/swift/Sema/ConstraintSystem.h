@@ -3865,13 +3865,16 @@ public:
   /// may be updated by the solving process.
   /// \param allowFreeTypeVariables How to bind free type variables in
   /// the solution.
+  /// \param deferredWrapperSystem If provided, allow a deferred property
+  /// wrapper initializer as a fallback and keep its constraint system alive.
   ///
   /// \returns the set of solutions, if any were found, or \c None if an
   /// error occurred. When \c None, an error has been emitted.
   std::optional<std::vector<Solution>>
   solve(SyntacticElementTarget &target,
         FreeTypeVariableBinding allowFreeTypeVariables =
-            FreeTypeVariableBinding::Disallow);
+            FreeTypeVariableBinding::Disallow,
+        std::unique_ptr<ConstraintSystem> *deferredWrapperSystem = nullptr);
 
   /// Solve the system of constraints.
   ///

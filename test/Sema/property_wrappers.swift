@@ -29,6 +29,48 @@ struct R_59685601 {
 }
 
 @propertyWrapper
+struct WrapperWithArgument<Value> {
+  var wrappedValue: Value
+
+  init(wrappedValue: Value, argument: String) {
+    self.wrappedValue = wrappedValue
+  }
+}
+
+@propertyWrapper
+struct WrapperWithKeyPathArgument<Root, Value> {
+  var wrappedValue: Value
+
+  init(wrappedValue: Value, _ keyPath: KeyPath<Root, Value>) {
+    self.wrappedValue = wrappedValue
+  }
+}
+
+// CHECK-LABEL: struct_decl{{.*}}MemberwiseInitWithWrapperArgument
+struct MemberwiseInitWithWrapperArgument {
+  // CHECK:      argument_list implicit labels="wrappedValue:argument:"
+  // CHECK-NEXT:   argument label="wrappedValue"
+  // CHECK-NEXT:     property_wrapper_value_placeholder_expr implicit type="Int"
+  // CHECK-NEXT:     opaque_value_expr implicit type="Int"
+  // CHECK-NEXT:   argument label="argument"
+  // CHECK-NEXT:     string_literal_expr type="String"
+  @WrapperWithArgument(argument: "hello")
+  var x: Int
+}
+
+// CHECK-LABEL: struct_decl{{.*}}MemberwiseInitWithWrapperKeyPathArgument
+struct MemberwiseInitWithWrapperKeyPathArgument {
+  // CHECK:      argument_list implicit labels="wrappedValue:_:"
+  // CHECK-NEXT:   argument label="wrappedValue"
+  // CHECK-NEXT:     property_wrapper_value_placeholder_expr implicit type="Int"
+  // CHECK-NEXT:     opaque_value_expr implicit type="Int"
+  // CHECK-NEXT:   argument
+  // CHECK-NEXT:     keypath_expr type="KeyPath<MemberwiseInitWithWrapperKeyPathArgument, Int>"
+  @WrapperWithKeyPathArgument(\MemberwiseInitWithWrapperKeyPathArgument.x)
+  var x: Int
+}
+
+@propertyWrapper
 struct Wrapper<Value> {
   var wrappedValue: Value
 }
